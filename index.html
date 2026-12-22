@@ -1,0 +1,237 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Car Review Sentiment: BERT vs. DistilBERT (3D)</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: system-ui, -apple-system, sans-serif; }
+    body { background: #0f172a; color: #f8fafc; overflow: hidden; height: 100vh; display: flex; }
+
+    /* Left Control Panel */
+    #panel {
+      width: 370px;
+      background: rgba(15, 23, 42, 0.92);
+      border-right: 1px solid #334155;
+      padding: 22px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      z-index: 10;
+      overflow-y: auto;
+    }
+    h1 { font-size: 1.25rem; color: #38bdf8; }
+    p.sub { font-size: 0.85rem; color: #94a3b8; line-height: 1.4; }
+    textarea {
+      width: 100%; height: 95px; border-radius: 8px; border: 1px solid #475569;
+      background: #1e293b; color: #f8fafc; padding: 10px; font-size: 0.9rem; resize: vertical;
+    }
+    button {
+      background: #38bdf8; color: #0f172a; border: none; border-radius: 8px;
+      padding: 11px; font-weight: 700; font-size: 0.95rem; cursor: pointer; transition: 0.2s;
+    }
+    button:hover { background: #7dd3fc; }
+    button:disabled { background: #475569; cursor: not-allowed; }
+    #status { font-size: 0.85rem; color: #fbbf24; min-height: 18px; }
+
+    /* Live Results Cards */
+    .cards { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .card {
+      background: #1e293b; border: 1px solid #334155; border-radius: 8px; padding: 10px;
+      font-size: 0.82rem; line-height: 1.5;
+    }
+    .card h3 { font-size: 0.9rem; margin-bottom: 4px; color: #e2e8f0; }
+    .badge {
+      display: inline-block; padding: 2px 7px; border-radius: 999px; font-weight: 700; font-size: 0.72rem;
+    }
+    .pos { background: #166534; color: #bbf7d0; }
+    .neg { background: #991b1b; color: #fecaca; }
+
+    /* Comparison Table */
+    table { width: 100%; border-collapse: collapse; font-size: 0.78rem; margin-top: 6px; }
+    th, td { border: 1px solid #334155; padding: 6px; text-align: center; }
+    th { background: #1e293b; color: #94a3b8; }
+
+    /* 3D Canvas Container */
+    #canvas-wrap { flex: 1; position: relative; }
+    #hint {
+      position: absolute; bottom: 14px; right: 18px; font-size: 0.8rem;
+      color: #94a3b8; background: rgba(15,23,42,0.7); padding: 6px 10px; border-radius: 6px;
+      pointer-events: none;
+    }
+  </style>
+
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+        "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <div id="panel">
+    <div>
+      <h1>BERT vs. DistilBERT (3D)</h1>
+      <p class="sub">Automotive car review sentiment comparison powered by a live Hugging Face API.</p>
+    </div>
+
+    <textarea id="reviewInput" placeholder="Example: This Toyota Camry is super reliable, smooth on the highway, and great on gas!"></textarea>
+    <button id="analyzeBtn">Analyze Review (Live API)</button>
+    <div id="status"></div>
+
+    <div class="cards">
+      <div class="card">
+        <h3>Model A: BERT</h3>
+        <div id="bertRes">Waiting for input...</div>
+      </div>
+      <div class="card">
+        <h3>Model B: DistilBERT</h3>
+        <div id="distilRes">Waiting for input...</div>
+      </div>
+    </div>
+
+    <div>
+      <p class="sub" style="margin-bottom:4px; color:#e2e8f0; font-weight:600;">Evaluation Metrics (200 Car Reviews)</p>
+      <table>
+        <tr><th>Metric</th><th>BERT</th><th>DistilBERT</th></tr>
+        <tr><td>Accuracy</td><td>87.50%</td><td id="d-acc">80.50%</td></tr>
+        <tr><td>F1 Score</td><td>0.8634</td><td id="d-f1">0.7746</td></tr>
+        <tr><td>Parameters</td><td>109.5M</td><td>67.0M</td></tr>
+        <tr><td>Size (MB)</td><td>417.6 MB</td><td>255.4 MB</td></tr>
+      </table>
+    </div>
+  </div>
+
+  <div id="canvas-wrap">
+    <div id="hint">Drag to rotate • Scroll to zoom</div>
+  </div>
+
+  <script type="module">
+    import * as THREE from "three";
+    import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+    import { Client } from "https://cdn.jsdelivr.net/npm/@gradio/client/dist/index.min.js";
+
+    const SPACE_ID = "Jam-Imtiaz/car-review-sentiment-api";
+
+    // --- 1. Three.js Scene Setup ---
+    const wrap = document.getElementById("canvas-wrap");
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x0f172a);
+
+    const camera = new THREE.PerspectiveCamera(45, wrap.clientWidth / wrap.clientHeight, 0.1, 100);
+    camera.position.set(0, 4.5, 9.5);
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true });
+    renderer.setSize(wrap.clientWidth, wrap.clientHeight);
+    wrap.appendChild(renderer.domElement);
+
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+    controls.target.set(0, 1.8, 0);
+
+    // Lights
+    scene.add(new THREE.AmbientLight(0xffffff, 0.7));
+    const dirLight = new THREE.DirectionalLight(0xffffff, 1.2);
+    dirLight.position.set(5, 10, 7);
+    scene.add(dirLight);
+
+    // Grid Floor
+    const grid = new THREE.GridHelper(14, 14, 0x334155, 0x1e293b);
+    scene.add(grid);
+
+    // Helper to create a 3D pillar bar + floating label
+    function createBar(x, colorHex, title) {
+      const geo = new THREE.BoxGeometry(1.5, 1, 1.5);
+      geo.translate(0, 0.5, 0); // scale upward from floor
+      const mat = new THREE.MeshStandardMaterial({ color: colorHex, roughness: 0.3, metalness: 0.2 });
+      const mesh = new THREE.Mesh(geo, mat);
+      mesh.position.set(x, 0, 0);
+      mesh.scale.y = 0.5;
+      scene.add(mesh);
+
+      // 3D Text Label using Canvas Sprite
+      const canvas = document.createElement("canvas");
+      canvas.width = 360; canvas.height = 64;
+      const ctx = canvas.getContext("2d");
+      ctx.fillStyle = "#e2e8f0";
+      ctx.font = "bold 28px sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText(title, 180, 42);
+      const tex = new THREE.CanvasTexture(canvas);
+      const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex }));
+      sprite.position.set(x, 4.9, 0);
+      sprite.scale.set(3.8, 0.7, 1);
+      scene.add(sprite);
+
+      return mesh;
+    }
+
+    const bertBar = createBar(-2.2, 0x38bdf8, "Model A: BERT");
+    const distilBar = createBar(2.2, 0xa78bfa, "Model B: DistilBERT");
+
+    let targetBertH = 0.5, targetDistilH = 0.5;
+
+    function animate() {
+      requestAnimationFrame(animate);
+      // Smooth height animation
+      bertBar.scale.y += (targetBertH - bertBar.scale.y) * 0.08;
+      distilBar.scale.y += (targetDistilH - distilBar.scale.y) * 0.08;
+      controls.update();
+      renderer.render(scene, camera);
+    }
+    animate();
+
+    window.addEventListener("resize", () => {
+      camera.aspect = wrap.clientWidth / wrap.clientHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(wrap.clientWidth, wrap.clientHeight);
+    });
+
+    // --- 2. Connect to Live Hugging Face API ---
+    const btn = document.getElementById("analyzeBtn");
+    const statusEl = document.getElementById("status");
+    const inputEl = document.getElementById("reviewInput");
+    const bertResEl = document.getElementById("bertRes");
+    const distilResEl = document.getElementById("distilRes");
+
+    function updateBarAndCard(data, bar, el) {
+      const isPos = data.label === "POSITIVE";
+      const pct = (data.confidence * 100).toFixed(1);
+      bar.material.color.setHex(isPos ? 0x22c55e : 0xef4444);
+      el.innerHTML = `<span class="badge ${isPos ? 'pos' : 'neg'}">${data.label}</span><br/>
+        Confidence: <b>${pct}%</b><br/>Time: <b>${data.time_ms} ms</b>`;
+      return Math.max(0.3, data.confidence * 4.2);
+    }
+
+    btn.addEventListener("click", async () => {
+      const text = inputEl.value.trim();
+      if (!text) {
+        statusEl.textContent = "Please type a car review first.";
+        return;
+      }
+
+      btn.disabled = true;
+      statusEl.textContent = "Calling live Hugging Face API... (first call may take ~15s)";
+
+      try {
+        const client = await Client.connect(SPACE_ID);
+        const result = await client.predict("/predict", { text });
+        const out = result.data[0];
+
+        if (out.error) throw new Error(out.error);
+
+        targetBertH = updateBarAndCard(out.bert, bertBar, bertResEl);
+        targetDistilH = updateBarAndCard(out.distilbert, distilBar, distilResEl);
+        statusEl.textContent = "Live prediction complete!";
+      } catch (err) {
+        console.error(err);
+        statusEl.textContent = "API Error: " + (err.message || "Could not reach Space.");
+      } finally {
+        btn.disabled = false;
+      }
+    });
+  </script>
+</body>
+</html>

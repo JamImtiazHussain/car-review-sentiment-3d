@@ -1,237 +1,255 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Car Review Sentiment: BERT vs. DistilBERT (3D)</title>
-  <style>
-    * { box-sizing: border-box; margin: 0; padding: 0; font-family: system-ui, -apple-system, sans-serif; }
-    body { background: #0f172a; color: #f8fafc; overflow: hidden; height: 100vh; display: flex; }
-
-    /* Left Control Panel */
-    #panel {
-      width: 370px;
-      background: rgba(15, 23, 42, 0.92);
-      border-right: 1px solid #334155;
-      padding: 22px;
-      display: flex;
-      flex-direction: column;
-      gap: 14px;
-      z-index: 10;
-      overflow-y: auto;
-    }
-    h1 { font-size: 1.25rem; color: #38bdf8; }
-    p.sub { font-size: 0.85rem; color: #94a3b8; line-height: 1.4; }
-    textarea {
-      width: 100%; height: 95px; border-radius: 8px; border: 1px solid #475569;
-      background: #1e293b; color: #f8fafc; padding: 10px; font-size: 0.9rem; resize: vertical;
-    }
-    button {
-      background: #38bdf8; color: #0f172a; border: none; border-radius: 8px;
-      padding: 11px; font-weight: 700; font-size: 0.95rem; cursor: pointer; transition: 0.2s;
-    }
-    button:hover { background: #7dd3fc; }
-    button:disabled { background: #475569; cursor: not-allowed; }
-    #status { font-size: 0.85rem; color: #fbbf24; min-height: 18px; }
-
-    /* Live Results Cards */
-    .cards { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-    .card {
-      background: #1e293b; border: 1px solid #334155; border-radius: 8px; padding: 10px;
-      font-size: 0.82rem; line-height: 1.5;
-    }
-    .card h3 { font-size: 0.9rem; margin-bottom: 4px; color: #e2e8f0; }
-    .badge {
-      display: inline-block; padding: 2px 7px; border-radius: 999px; font-weight: 700; font-size: 0.72rem;
-    }
-    .pos { background: #166534; color: #bbf7d0; }
-    .neg { background: #991b1b; color: #fecaca; }
-
-    /* Comparison Table */
-    table { width: 100%; border-collapse: collapse; font-size: 0.78rem; margin-top: 6px; }
-    th, td { border: 1px solid #334155; padding: 6px; text-align: center; }
-    th { background: #1e293b; color: #94a3b8; }
-
-    /* 3D Canvas Container */
-    #canvas-wrap { flex: 1; position: relative; }
-    #hint {
-      position: absolute; bottom: 14px; right: 18px; font-size: 0.8rem;
-      color: #94a3b8; background: rgba(15,23,42,0.7); padding: 6px 10px; border-radius: 6px;
-      pointer-events: none;
-    }
-  </style>
-
-  <script type="importmap">
-    {
-      "imports": {
-        "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
-        "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
-      }
-    }
-  </script>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AutoVerdict: BERT vs. DistilBERT</title>
+<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;500;700;800&display=swap" rel="stylesheet">
+<style>
+  * { box-sizing:border-box; margin:0; padding:0; }
+  body { height:100vh; overflow:hidden; color:#f6f1ea; font-family:Outfit,system-ui,sans-serif; background:linear-gradient(#050814 0%,#14193a 34%,#7a3556 48%,#e58a55 53%,#0a0b12 54%); }
+  canvas { position:fixed; inset:0; display:block; }
+  header { position:fixed; top:0; left:0; right:0; z-index:2; display:flex; justify-content:space-between; align-items:center; padding:20px 30px; }
+  h1 { font-size:1.6rem; font-weight:800; }
+  header p { font-weight:300; opacity:.75; font-size:.9rem; }
+  button { font:inherit; color:inherit; cursor:pointer; background:#ffffff12; border:1px solid #ffffff30; border-radius:99px; padding:8px 16px; }
+  button:hover { border-color:#ffd089; }
+  button:focus-visible, textarea:focus-visible { outline:2px solid #ffd089; }
+  .glass { background:#0b0f1fcc; backdrop-filter:blur(14px); border:1px solid #ffffff22; border-radius:22px; }
+  #dock { position:fixed; z-index:2; left:50%; bottom:18px; transform:translateX(-50%); width:min(1060px,96vw); display:grid; grid-template-columns:200px 1fr 200px; gap:18px; padding:16px; align-items:center; }
+  .gauge { text-align:center; }
+  .gauge svg { width:160px; }
+  .gauge path { fill:none; stroke-width:11; stroke-linecap:round; }
+  .gauge .arc { stroke:var(--c); stroke-dasharray:100; stroke-dashoffset:100; transition:stroke-dashoffset 1.2s ease, stroke .4s; }
+  .gauge text { fill:#fff; font-size:24px; font-weight:800; text-anchor:middle; }
+  .gauge h2 { font-size:.95rem; font-weight:700; }
+  .gauge small { display:block; opacity:.75; min-height:18px; }
+  textarea { width:100%; height:70px; resize:none; border-radius:14px; border:1px solid #ffffff2a; background:#00000055; color:inherit; font:inherit; padding:11px 14px; }
+  .chips { display:flex; gap:8px; margin:8px 0; flex-wrap:wrap; font-size:.8rem; }
+  .chips button { padding:5px 12px; }
+  #analyzeBtn { width:100%; border:0; font-weight:800; color:#2a1400; background:linear-gradient(90deg,#ffd089,#ff8a5c); padding:11px; }
+  #analyzeBtn:disabled { opacity:.6; cursor:wait; }
+  #status { font-size:.82rem; text-align:center; color:#ffd089; margin-top:6px; min-height:18px; }
+  #stats { width:min(620px,94vw); max-height:90vh; overflow:auto; margin:auto; padding:24px; color:inherit; background:linear-gradient(#10152ef2,#0b0f1ff2 60%,#2a1730f2); }
+  #stats::backdrop { background:#050814a6; backdrop-filter:blur(5px); }
+  #stats[open] { animation:pop .25s ease; }
+  @keyframes pop { from { opacity:0; transform:scale(.96); } }
+  .head { display:flex; justify-content:space-between; align-items:center; gap:12px; margin-bottom:6px; }
+  .head h2 { font-size:1.25rem; font-weight:800; }
+  .legend { display:flex; gap:18px; font-size:.85rem; margin-bottom:16px; }
+  .b { color:#4fd8ff; } .d { color:#c29bff; }
+  .metric h3 { font-size:.9rem; font-weight:500; margin:12px 0 6px; }
+  .bar { display:grid; grid-template-columns:1fr 70px; gap:10px; align-items:center; margin-bottom:6px; font-weight:700; font-size:.9rem; text-align:right; }
+  .bar span { height:14px; border-radius:99px; background:#ffffff14; overflow:hidden; }
+  .bar i { display:block; height:100%; width:0; border-radius:99px; background:currentColor; transition:width 1s ease; }
+  #stats[open] .bar i { width:var(--w); }
+  table { width:100%; border-collapse:collapse; margin-top:18px; }
+  td,th { padding:9px 8px; text-align:right; border-bottom:1px solid #ffffff18; font-size:.9rem; }
+  td:first-child, th:first-child { text-align:left; color:#f6f1eaaa; }
+  .note { margin-top:14px; font-size:.86rem; color:#ffd089; line-height:1.5; }
+  @media (prefers-reduced-motion:reduce) { #stats[open] { animation:none; } .bar i { transition:none; } }
+  @media (max-width:760px) {
+    #dock { grid-template-columns:1fr 1fr; gap:8px; }
+    #mid { grid-column:1/-1; grid-row:2; }
+    .gauge svg { width:110px; }
+    header p { display:none; }
+    #stats { padding:18px; }
+  }
+</style>
+<script type="importmap">
+{ "imports": { "three": "https://unpkg.com/three@0.160.0/build/three.module.js", "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/" } }
+</script>
 </head>
 <body>
-  <div id="panel">
-    <div>
-      <h1>BERT vs. DistilBERT (3D)</h1>
-      <p class="sub">Automotive car review sentiment comparison powered by a live Hugging Face API.</p>
-    </div>
+<header>
+  <div><h1>AutoVerdict</h1><p>BERT vs. DistilBERT, reading car reviews live</p></div>
+  <button id="statsBtn" aria-haspopup="dialog">📊 Model accuracy</button>
+</header>
 
-    <textarea id="reviewInput" placeholder="Example: This Toyota Camry is super reliable, smooth on the highway, and great on gas!"></textarea>
-    <button id="analyzeBtn">Analyze Review (Live API)</button>
-    <div id="status"></div>
-
-    <div class="cards">
-      <div class="card">
-        <h3>Model A: BERT</h3>
-        <div id="bertRes">Waiting for input...</div>
-      </div>
-      <div class="card">
-        <h3>Model B: DistilBERT</h3>
-        <div id="distilRes">Waiting for input...</div>
-      </div>
-    </div>
-
-    <div>
-      <p class="sub" style="margin-bottom:4px; color:#e2e8f0; font-weight:600;">Evaluation Metrics (200 Car Reviews)</p>
-      <table>
-        <tr><th>Metric</th><th>BERT</th><th>DistilBERT</th></tr>
-        <tr><td>Accuracy</td><td>87.50%</td><td id="d-acc">80.50%</td></tr>
-        <tr><td>F1 Score</td><td>0.8634</td><td id="d-f1">0.7746</td></tr>
-        <tr><td>Parameters</td><td>109.5M</td><td>67.0M</td></tr>
-        <tr><td>Size (MB)</td><td>417.6 MB</td><td>255.4 MB</td></tr>
-      </table>
-    </div>
+<dialog id="stats" class="glass" aria-labelledby="statsTitle">
+  <div class="head"><h2 id="statsTitle">Evaluation on 200 car reviews</h2><button id="closeStats">Close</button></div>
+  <div class="legend"><span class="b">● BERT</span><span class="d">● DistilBERT</span></div>
+  <div class="metric"><h3>Accuracy</h3>
+    <div class="bar b"><span><i style="--w:87.5%"></i></span>87.50%</div>
+    <div class="bar d"><span><i style="--w:80.5%"></i></span>80.50%</div>
   </div>
-
-  <div id="canvas-wrap">
-    <div id="hint">Drag to rotate • Scroll to zoom</div>
+  <div class="metric"><h3>F1 score</h3>
+    <div class="bar b"><span><i style="--w:86.34%"></i></span>0.8634</div>
+    <div class="bar d"><span><i style="--w:77.46%"></i></span>0.7746</div>
   </div>
+  <table>
+    <tr><th>Model cost</th><th class="b">BERT</th><th class="d">DistilBERT</th></tr>
+    <tr><td>Parameters</td><td>109.5M</td><td>67.0M</td></tr>
+    <tr><td>Size</td><td>417.6 MB</td><td>255.4 MB</td></tr>
+    <tr><td>Avg. Time</td><td>416.9 ms</td><td>242.6 ms</td></tr>
+  </table>
+  <p class="note">BERT is 7 points more accurate. DistilBERT is about 39% smaller and 1.7× faster.</p>
+</dialog>
 
-  <script type="module">
-    import * as THREE from "three";
-    import { OrbitControls } from "three/addons/controls/OrbitControls.js";
-    import { Client } from "https://cdn.jsdelivr.net/npm/@gradio/client/dist/index.min.js";
+<div id="dock" class="glass">
+  <div class="gauge" id="g-bert" style="--c:#4fd8ff"></div>
+  <div id="mid">
+    <textarea id="reviewInput" aria-label="Car review" placeholder="Write your car review here..."></textarea>
+    <div class="chips">
+      <button data-t="This Toyota Camry is super reliable, smooth on the highway, and great on gas!">Happy owner</button>
+      <button data-t="The engine keeps stalling and the dealer refused to fix it. Total waste of money.">Angry owner</button>
+      <button data-t="Looks beautiful and drives nicely, but the repair costs are painful.">Mixed feelings</button>
+    </div>
+    <button id="analyzeBtn">Analyze review</button>
+    <div id="status" role="status"></div>
+  </div>
+  <div class="gauge" id="g-distil" style="--c:#c29bff"></div>
+</div>
 
-    const SPACE_ID = "Jam-Imtiaz/car-review-sentiment-api";
+<script type="module">
+import * as THREE from "three";
+import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+import { Client } from "https://cdn.jsdelivr.net/npm/@gradio/client/dist/index.min.js";
+const SPACE_ID = "Jam-Imtiaz/car-review-sentiment-api";
+const $ = (id) => document.getElementById(id);
 
-    // --- 1. Three.js Scene Setup ---
-    const wrap = document.getElementById("canvas-wrap");
-    const scene = new THREE.Scene();
-    scene.background = new THREE.Color(0x0f172a);
+// Gauges
+const arc = "M 20 100 A 60 60 0 1 1 140 100";
+for (const [id, name] of [["g-bert", "BERT"], ["g-distil", "DistilBERT"]])
+  $(id).innerHTML = `<svg viewBox="0 0 160 115"><path d="${arc}" stroke="#ffffff1c"/><path class="arc" pathLength="100" d="${arc}"/><text x="80" y="94">--</text></svg><h2>${name}</h2><small>Ready</small>`;
 
-    const camera = new THREE.PerspectiveCamera(45, wrap.clientWidth / wrap.clientHeight, 0.1, 100);
-    camera.position.set(0, 4.5, 9.5);
+// Scene
+const scene = new THREE.Scene();
+scene.fog = new THREE.Fog(0x14111f, 18, 60);
+const camera = new THREE.PerspectiveCamera(40, 1, 0.1, 100);
+const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 1.25));
+document.body.appendChild(renderer.domElement);
+const controls = new OrbitControls(camera, renderer.domElement);
+Object.assign(controls, { enableDamping: true, enablePan: false, minDistance: 7, maxDistance: 24, maxPolarAngle: 1.5, autoRotate: !matchMedia("(prefers-reduced-motion: reduce)").matches, autoRotateSpeed: 0.5 });
+controls.target.set(0, 0.2, 0);
+function resize() {
+  camera.aspect = innerWidth / innerHeight;
+  camera.position.setLength(Math.max(12, 14 / camera.aspect));
+  camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight);
+}
+camera.position.set(7, 3.5, 9);
+resize();
+addEventListener("resize", resize);
 
-    const renderer = new THREE.WebGLRenderer({ antialias: true });
-    renderer.setSize(wrap.clientWidth, wrap.clientHeight);
-    wrap.appendChild(renderer.domElement);
+scene.add(new THREE.HemisphereLight(0x8fa8ff, 0x2a1010, 1.5));
+const sun = new THREE.DirectionalLight(0xffa066, 3);
+sun.position.set(-8, 4, -6);
+scene.add(sun);
+const key = new THREE.DirectionalLight(0xffffff, 1.5);
+key.position.set(5, 8, 7);
+scene.add(key);
 
-    const controls = new OrbitControls(camera, renderer.domElement);
-    controls.enableDamping = true;
-    controls.target.set(0, 1.8, 0);
+const std = (color, roughness = 0.4, metalness = 0.5) => new THREE.MeshStandardMaterial({ color, roughness, metalness });
+const glow = (color, opacity = 1) => new THREE.MeshBasicMaterial({ color, transparent: opacity < 1, opacity, depthWrite: opacity === 1 });
+function add(geo, mat, x, y, z) {
+  const m = new THREE.Mesh(geo, mat);
+  m.position.set(x, y, z);
+  scene.add(m);
+  return m;
+}
+const box = (w, h, d) => new THREE.BoxGeometry(w, h, d);
 
-    // Lights
-    scene.add(new THREE.AmbientLight(0xffffff, 0.7));
-    const dirLight = new THREE.DirectionalLight(0xffffff, 1.2);
-    dirLight.position.set(5, 10, 7);
-    scene.add(dirLight);
+// Road, lane marks, city
+add(box(120, 0.1, 9), std(0x12131c, 0.55), 0, -0.85, 0);
+for (const z of [-4.3, 4.3]) add(box(120, 0.03, 0.08), glow(0xffb060), 0, -0.78, z);
+const moving = [];
+for (let i = 0; i < 20; i++)
+  for (const z of [-2.2, 2.2]) moving.push(add(box(1.6, 0.02, 0.1), glow(0xdfe6ff), i * 4 - 40, -0.79, z));
+for (let i = 0; i < 70; i++) {
+  const h = 1 + Math.random() * 6, x = Math.random() * 80 - 40;
+  const z = (i % 2 ? -1 : 1) * (11 + Math.random() * 12);
+  add(box(1.6, h, 1.6), std(0x0d1022), x, h / 2 - 0.9, z);
+  add(box(1.65, 0.07, 1.65), glow(i % 3 ? 0xffc27a : 0x6fd0ff), x, h * Math.random() - 0.7, z);
+}
 
-    // Grid Floor
-    const grid = new THREE.GridHelper(14, 14, 0x334155, 0x1e293b);
-    scene.add(grid);
-
-    // Helper to create a 3D pillar bar + floating label
-    function createBar(x, colorHex, title) {
-      const geo = new THREE.BoxGeometry(1.5, 1, 1.5);
-      geo.translate(0, 0.5, 0); // scale upward from floor
-      const mat = new THREE.MeshStandardMaterial({ color: colorHex, roughness: 0.3, metalness: 0.2 });
-      const mesh = new THREE.Mesh(geo, mat);
-      mesh.position.set(x, 0, 0);
-      mesh.scale.y = 0.5;
-      scene.add(mesh);
-
-      // 3D Text Label using Canvas Sprite
-      const canvas = document.createElement("canvas");
-      canvas.width = 360; canvas.height = 64;
-      const ctx = canvas.getContext("2d");
-      ctx.fillStyle = "#e2e8f0";
-      ctx.font = "bold 28px sans-serif";
-      ctx.textAlign = "center";
-      ctx.fillText(title, 180, 42);
-      const tex = new THREE.CanvasTexture(canvas);
-      const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex }));
-      sprite.position.set(x, 4.9, 0);
-      sprite.scale.set(3.8, 0.7, 1);
-      scene.add(sprite);
-
-      return mesh;
+// Car (side profile extruded)
+function profile(points, depth, mat) {
+  const s = new THREE.Shape(points.map(([x, y]) => new THREE.Vector2(x, y)));
+  const g = new THREE.ExtrudeGeometry(s, { depth, bevelThickness: 0.14, bevelSize: 0.12, bevelSegments: 5 });
+  g.translate(0, 0, -depth / 2);
+  return add(g, mat, 0, 0, 0);
+}
+const paint = std(0xb3122e, 0.18, 0.75);
+profile([[-2.5,-0.3],[2.45,-0.3],[2.6,0.15],[2.2,0.42],[1.0,0.58],[-1.6,0.62],[-2.5,0.48]], 1.8, paint);
+profile([[-1.65,0.65],[0.95,0.62],[0.15,1.25],[-0.9,1.28]], 1.55, std(0x0a1428, 0.05, 0.9));
+add(box(1.15, 0.08, 1.6), paint, -0.38, 1.36, 0);
+const wheels = [];
+for (const x of [-1.6, 1.65])
+  for (const z of [-1.05, 1.05]) {
+    const w = new THREE.Group();
+    w.position.set(x, -0.3, z);
+    w.add(new THREE.Mesh(new THREE.TorusGeometry(0.38, 0.14, 16, 40), std(0x07070a, 0.8, 0.1)));
+    for (let k = 0; k < 3; k++) {
+      const spoke = new THREE.Mesh(box(0.66, 0.08, 0.1), std(0xdde3ee, 0.2, 0.9));
+      spoke.rotation.z = k * Math.PI / 3;
+      w.add(spoke);
     }
+    scene.add(w);
+    wheels.push(w);
+  }
+for (const z of [-0.62, 0.62]) {
+  add(box(0.08, 0.14, 0.42), glow(0xfff1cc), 2.68, 0.13, z);
+  add(box(0.08, 0.12, 0.45), glow(0xff2b3d), -2.63, 0.34, z);
+  const beam = add(new THREE.ConeGeometry(0.9, 6, 24, 1, true), glow(0xffe2a8, 0.09), 5.7, 0.1, z);
+  beam.rotation.z = Math.PI / 2;
+}
+const under = [[0x4fd8ff, 1.3], [0xc29bff, -1.3]].map(([c, z]) => add(box(4.6, 0.02, 0.22), glow(c), 0, -0.77, z));
 
-    const bertBar = createBar(-2.2, 0x38bdf8, "Model A: BERT");
-    const distilBar = createBar(2.2, 0xa78bfa, "Model B: DistilBERT");
+let busy = false, speed = 4, last = 0;
+renderer.setAnimationLoop((t) => {
+  const dt = Math.min((t - last) / 1000, 0.05);
+  last = t;
+  speed += ((busy ? 26 : 4) - speed) * 0.04;
+  for (const m of moving) { m.position.x -= speed * dt; if (m.position.x < -40) m.position.x += 80; }
+  for (const w of wheels) w.rotation.z -= speed * dt * 1.9;
+  controls.update();
+  renderer.render(scene, camera);
+});
 
-    let targetBertH = 0.5, targetDistilH = 0.5;
-
-    function animate() {
-      requestAnimationFrame(animate);
-      // Smooth height animation
-      bertBar.scale.y += (targetBertH - bertBar.scale.y) * 0.08;
-      distilBar.scale.y += (targetDistilH - distilBar.scale.y) * 0.08;
-      controls.update();
-      renderer.render(scene, camera);
-    }
-    animate();
-
-    window.addEventListener("resize", () => {
-      camera.aspect = wrap.clientWidth / wrap.clientHeight;
-      camera.updateProjectionMatrix();
-      renderer.setSize(wrap.clientWidth, wrap.clientHeight);
-    });
-
-    // --- 2. Connect to Live Hugging Face API ---
-    const btn = document.getElementById("analyzeBtn");
-    const statusEl = document.getElementById("status");
-    const inputEl = document.getElementById("reviewInput");
-    const bertResEl = document.getElementById("bertRes");
-    const distilResEl = document.getElementById("distilRes");
-
-    function updateBarAndCard(data, bar, el) {
-      const isPos = data.label === "POSITIVE";
-      const pct = (data.confidence * 100).toFixed(1);
-      bar.material.color.setHex(isPos ? 0x22c55e : 0xef4444);
-      el.innerHTML = `<span class="badge ${isPos ? 'pos' : 'neg'}">${data.label}</span><br/>
-        Confidence: <b>${pct}%</b><br/>Time: <b>${data.time_ms} ms</b>`;
-      return Math.max(0.3, data.confidence * 4.2);
-    }
-
-    btn.addEventListener("click", async () => {
-      const text = inputEl.value.trim();
-      if (!text) {
-        statusEl.textContent = "Please type a car review first.";
-        return;
-      }
-
-      btn.disabled = true;
-      statusEl.textContent = "Calling live Hugging Face API... (first call may take ~15s)";
-
-      try {
-        const client = await Client.connect(SPACE_ID);
-        const result = await client.predict("/predict", { text });
-        const out = result.data[0];
-
-        if (out.error) throw new Error(out.error);
-
-        targetBertH = updateBarAndCard(out.bert, bertBar, bertResEl);
-        targetDistilH = updateBarAndCard(out.distilbert, distilBar, distilResEl);
-        statusEl.textContent = "Live prediction complete!";
-      } catch (err) {
-        console.error(err);
-        statusEl.textContent = "API Error: " + (err.message || "Could not reach Space.");
-      } finally {
-        btn.disabled = false;
-      }
-    });
-  </script>
+// Live Hugging Face API
+const btn = $("analyzeBtn"), statusEl = $("status"), inputEl = $("reviewInput");
+function show(data, id, line) {
+  const isPos = data.label === "POSITIVE", pct = data.confidence * 100;
+  const color = isPos ? "#4dffa0" : "#ff5470";
+  const g = $(id), a = g.querySelector(".arc");
+  a.style.stroke = color;
+  a.style.strokeDashoffset = 100 - pct;
+  g.querySelector("text").textContent = pct.toFixed(1) + "%";
+  g.querySelector("small").textContent = `${data.label}, ${data.time_ms} ms`;
+  line.material.color.set(color);
+}
+async function analyze() {
+  const text = inputEl.value.trim();
+  if (busy) return;
+  if (!text) { statusEl.textContent = "Please type a car review first."; inputEl.focus(); return; }
+  busy = btn.disabled = true;
+  statusEl.textContent = "Calling the live API. The first call may take about 15s.";
+  try {
+    const client = await Client.connect(SPACE_ID);
+    const result = await client.predict("/predict", { text });
+    const out = result.data[0];
+    if (out.error) throw new Error(out.error);
+    show(out.bert, "g-bert", under[0]);
+    show(out.distilbert, "g-distil", under[1]);
+    statusEl.textContent = out.bert.label === out.distilbert.label ? "Both models agree." : "The models disagree on this one.";
+  } catch (err) {
+    console.error(err);
+    statusEl.textContent = "API error: " + (err.message || "Could not reach Space.");
+  } finally {
+    busy = btn.disabled = false;
+  }
+}
+btn.onclick = analyze;
+inputEl.onkeydown = (e) => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) analyze(); };
+document.querySelectorAll(".chips button").forEach((c) => c.onclick = () => { inputEl.value = c.dataset.t; analyze(); });
+$("statsBtn").onclick = () => $("stats").showModal();
+$("closeStats").onclick = () => $("stats").close();
+$("stats").onclick = (e) => { // click outside the panel closes it
+  const r = $("stats").getBoundingClientRect();
+  if (e.target === $("stats") && (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom)) $("stats").close();
+};
+</script>
 </body>
 </html>
